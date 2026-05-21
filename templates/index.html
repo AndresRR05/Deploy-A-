@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ titulo }} | A* Optimizador</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #030712;
+      --panel-bg: rgba(17, 24, 39, 0.65);
+      --panel-border: rgba(255, 255, 255, 0.08);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-cyan: #06b6d4;
+      --accent-purple: #8b5cf6;
+      --accent-pink: #ec4899;
+      --success: #10b981;
+      --danger: #ef4444;
+      --font-sans: 'Manrope', sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Fondo animado */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      mask-image: radial-gradient(circle at center, black 40%, transparent 100%);
+      z-index: -2;
+    }
+
+    .ambient-glow {
+      position: fixed;
+      top: -20%;
+      left: -10%;
+      width: 50vw;
+      height: 50vw;
+      background: radial-gradient(circle, rgba(139, 92, 246, 0.15), transparent 60%);
+      filter: blur(100px);
+      z-index: -1;
+      pointer-events: none;
+      animation: pulseGlow 10s infinite alternate;
+    }
+
+    .ambient-glow.cyan {
+      top: auto;
+      bottom: -20%;
+      left: auto;
+      right: -10%;
+      background: radial-gradient(circle, rgba(6, 182, 212, 0.12), transparent 60%);
+      animation-delay: -5s;
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes pulseGlow {
+      0% {
+        transform: scale(1);
+        opacity: 0.8;
+      }
+
+      100% {
+        transform: scale(1.1);
+        opacity: 1;
+      }
+    }
+
+    .shell {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Tarjetas base Glassmorphism */
+    .glass-card {
+      background: var(--panel-bg);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px;
+      padding: 1.5rem;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .glass-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+      opacity: 0.5;
+    }
+
+    /* Hero / Header info (Ahora es horizontal) */
+    .hero-header {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      padding: 2rem;
+    }
+
+    @media (min-width: 1024px) {
+      .hero-header {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .hero-text {
+        max-width: 60%;
+      }
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent-cyan);
+      background: rgba(6, 182, 212, 0.1);
+      border: 1px solid rgba(6, 182, 212, 0.2);
+      padding: 0.4rem 0.8rem;
+      border-radius: 100px;
+      width: max-content;
+      margin-bottom: 1rem;
+    }
+
+    h1 {
+      font-size: clamp(1.8rem, 2.5vw, 2.2rem);
+      line-height: 1.1;
+      font-weight: 800;
+      background: linear-gradient(135deg, #fff 0%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.03em;
+      margin-bottom: 0.5rem;
+    }
+
+    .lead {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+
+    .math-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .math-pill {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent-purple);
+      background: rgba(139, 92, 246, 0.1);
+      border: 1px solid rgba(139, 92, 246, 0.2);
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      text-align: center;
+    }
+
+    /* Grid Principal (Dashboard) */
+    .dashboard-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* En móviles, mostrar el Resultado primero si ya se calculó */
+    .matrix-section {
+      order: 2;
+    }
+
+    .results-section {
+      order: 1;
+    }
+
+    @media (min-width: 1024px) {
+      .dashboard-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 380px;
+        /* Tabla ancha, Resultados a la derecha */
+        align-items: start;
+      }
+
+      .matrix-section {
+        order: 1;
+      }
+
+      /* ESTA ES LA MAGIA: El panel derecho se queda fijo al hacer scroll */
+      .results-section {
+        order: 2;
+        position: sticky;
+        top: 1.5rem;
+      }
+    }
+
+    .card-title {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .card-title i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 10px var(--accent-cyan);
+    }
+
+    /* Grid de Resumen */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .summary-card {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 1rem 0.5rem;
+      text-align: center;
+      transition: transform 0.2s;
+    }
+
+    .summary-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    .summary-label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 0.5rem;
+    }
+
+    .summary-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--accent-cyan);
+    }
+
+    .summary-card:first-child .summary-value {
+      color: var(--success);
+    }
+
+    /* Lista de Asignaciones */
+    .assignment-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      max-height: 50vh;
+      overflow-y: auto;
+      padding-right: 0.5rem;
+    }
+
+    /* Scrollbar estético para la lista */
+    .assignment-list::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .assignment-list::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.1);
+      border-radius: 10px;
+    }
+
+    .assignment-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+    }
+
+    .assignment-item {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      animation: slideUp 0.4s ease forwards;
+      opacity: 0;
+    }
+
+    .assignment-item:nth-child(1) {
+      animation-delay: 0.1s;
+    }
+
+    .assignment-item:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+
+    .assignment-item:nth-child(3) {
+      animation-delay: 0.3s;
+    }
+
+    .assignment-item:nth-child(n+4) {
+      animation-delay: 0.4s;
+    }
+
+    .item-info {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .type-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1rem;
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(139, 92, 246, 0.3);
+    }
+
+    .item-company {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .item-meta {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.2rem;
+    }
+
+    .item-price {
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--success);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 3rem 1rem;
+      border: 1px dashed rgba(148, 163, 184, 0.2);
+      border-radius: 16px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      background: rgba(0, 0, 0, 0.2);
+    }
+
+    /* Tabla y Formulario */
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+      background: rgba(0, 0, 0, 0.2);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: center;
+    }
+
+    thead th {
+      background: rgba(255, 255, 255, 0.02);
+      padding: 1.2rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--panel-border);
+      white-space: nowrap;
+    }
+
+    thead th:first-child {
+      text-align: left;
+      position: sticky;
+      left: 0;
+      background: rgba(17, 24, 39, 0.95);
+      z-index: 10;
+    }
+
+    tbody tr {
+      transition: background 0.2s;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    tbody td {
+      padding: 0.8rem 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    tbody td:first-child {
+      text-align: left;
+      font-weight: 700;
+      color: var(--text-main);
+      position: sticky;
+      left: 0;
+      background: rgba(17, 24, 39, 0.95);
+      border-right: 1px solid var(--panel-border);
+      z-index: 10;
+    }
+
+    .price-input {
+      width: 80px;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      padding: 0.6rem;
+      border-radius: 8px;
+      text-align: center;
+      outline: none;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .price-input:hover {
+      border-color: rgba(255, 255, 255, 0.2);
+      background: rgba(0, 0, 0, 0.5);
+    }
+
+    .price-input:focus {
+      border-color: var(--accent-cyan);
+      background: rgba(6, 182, 212, 0.05);
+      box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.15);
+      transform: translateY(-2px);
+    }
+
+    .price-input::-webkit-outer-spin-button,
+    .price-input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .price-input[type=number] {
+      -moz-appearance: textfield;
+    }
+
+    /* Controles / Botones */
+    .actions {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1.5rem;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      position: sticky;
+      bottom: 0;
+      padding: 1rem 0 0;
+      background: linear-gradient(to top, rgba(17, 24, 39, 1) 50%, transparent);
+    }
+
+    .btn {
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 0.8rem 1.5rem;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-primary {
+      background: var(--text-main);
+      color: var(--bg-dark);
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px rgba(255, 255, 255, 0.2);
+      background: #fff;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .alert {
+      margin-top: 1.5rem;
+      padding: 1rem 1.2rem;
+      border-radius: 12px;
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="ambient-glow"></div>
+  <div class="ambient-glow cyan"></div>
+
+  <main class="shell">
+
+    <!-- HEADER HORIZONTAL (Arriba) -->
+    <header class="glass-card hero-header">
+      <div class="hero-text">
+        <div class="eyebrow">Heurística A* Activa</div>
+        <h1>Asignación Óptima de Ruedas</h1>
+        <p class="lead">
+          Ingresa los precios por tipo de rueda y proveedor. El algoritmo evaluará la matriz de costos para encontrar la
+          asignación más barata posible utilizando cotas inferiores.
+        </p>
+      </div>
+      <div class="math-row">
+        <div class="math-pill">g(n) = Costo Acumulado</div>
+        <div class="math-pill">h(n) = Cota Inferior</div>
+        <div class="math-pill">f(n) = g(n) + h(n)</div>
+      </div>
+    </header>
+
+    <!-- ÁREA DE TRABAJO: Tabla Izquierda / Resultados Derecha -->
+    <div class="dashboard-grid">
+
+      <!-- MATRIZ DE PRECIOS (Izquierda) -->
+      <section class="matrix-section">
+        <div class="glass-card">
+          <div class="card-title"><i
+              style="background: var(--accent-purple); box-shadow: 0 0 10px var(--accent-purple);"></i> Matriz de Costos
+          </div>
+
+          <form method="post">
+            {% csrf_token %}
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Proveedor</th>
+                    {% for tipo in tipos %}
+                    <th>Rueda {{ tipo }}</th>
+                    {% endfor %}
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for fila in precios %}
+                  <tr>
+                    <td>{{ fila.empresa }}</td>
+                    {% for celda in fila.valores %}
+                    <td>
+                      <input class="price-input" type="number" min="1" step="1"
+                        name="precio_{{ fila.empresa }}_{{ celda.tipo }}" value="{{ celda.valor }}" required
+                        placeholder="0">
+                    </td>
+                    {% endfor %}
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+
+            {% if error %}
+            <div class="alert">
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              {{ error }}
+            </div>
+            {% endif %}
+
+            <div class="actions">
+              <button class="btn btn-secondary" type="button" onclick="window.location.href=window.location.pathname">
+                Restaurar Valores
+              </button>
+              <button class="btn btn-primary" type="submit">
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  xmlns="http://www.w3.org/2000/svg">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z">
+                  </path>
+                </svg>
+                Ejecutar A*
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- RESULTADOS (Derecha - ¡Fijos con Sticky!) -->
+      <aside class="results-section">
+        <div class="glass-card">
+          <div class="card-title"><i></i> Resultado Óptimo</div>
+
+          {% if resultado %}
+          <div class="summary-grid">
+            <div class="summary-card">
+              <div class="summary-label">Costo Total</div>
+              <div class="summary-value">${{ resultado.costo_total }}</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-label">Profundidad</div>
+              <div class="summary-value">{{ resultado.profundidad }}</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-label">Asignadas</div>
+              <div class="summary-value">{{ resultado.asignacion|length }}</div>
+            </div>
+          </div>
+
+          <div class="assignment-list">
+            {% for item in resultado.asignacion %}
+            <div class="assignment-item">
+              <div class="item-info">
+                <div class="type-badge">{{ item.tipo }}</div>
+                <div>
+                  <div class="item-company">{{ item.empresa }}</div>
+                  <div class="item-meta">Rueda Tipo {{ item.tipo }}</div>
+                </div>
+              </div>
+              <div class="item-price">${{ item.precio }}</div>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="empty-state">
+            <svg style="width: 48px; height: 48px; margin: 0 auto 1rem; opacity: 0.5;" fill="none" stroke="currentColor"
+              viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z">
+              </path>
+            </svg>
+            <p>Esperando ejecución.<br>Modifica los costos y haz clic en Ejecutar A*.</p>
+          </div>
+          {% endif %}
+        </div>
+      </aside>
+
+    </div>
+  </main>
+</body>
+
+</html>

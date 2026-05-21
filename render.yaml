@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: asignacion-ruedas
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn wsgi:application
+    plan: free
